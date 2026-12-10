@@ -7,7 +7,7 @@ Update the Tibia client minimap with the tibiamaps.io package while keeping ever
 1. Always back up the client's minimap folder before changing anything (the script does this on every run).
 2. Never write into the client folder unless `--apply` is given, and only after checking that Tibia is closed.
 3. On duplicate markers (same x, y, z), the player's marker wins.
-4. Standard library only, Python 3.8+, and it must work on Windows, macOS and Linux: no environment variables or hard-coded user paths (derive everything from `Path.home()`).
+4. Standard library only, Python 3.10+ (oldest version tested in CI), and it must work on Windows, macOS and Linux: no environment variables or hard-coded user paths (derive everything from `Path.home()`).
 5. Never commit personal data: `work/`, `*.bin`, `*.zip`, marker JSON exports (see `.gitignore`). Tests use synthetic data only.
 
 ## Layout

@@ -6,10 +6,15 @@ work/
 *.zip
 *.json
 backup-*/
+mapa-baixado/
+minimap-final/
+Minimap_*.png
+*.map
 
 # Python / editors / local environment
 __pycache__/
 *.pyc
+.pytest_cache/
 .venv/
 venv/
 .env
@@ -20,3 +25,5 @@ venv/
 build/
 dist/
 *.spec
+*.exe
+*.app/
