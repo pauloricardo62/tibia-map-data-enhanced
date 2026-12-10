@@ -2,6 +2,8 @@
 
 This repository hosts (almost) fully explored [Tibia](https://secure.tibia.com/) maps in a custom format that is more suitable for version control systems than [the original, binary format](https://tibiamaps.io/guides/minimap-file-format).
 
+> **This fork adds [`minimap-merge/`](minimap-merge/)**: a small, dependency-free Python tool (Windows, macOS and Linux) that updates your Tibia client's minimap with this map data **while keeping your own map markers**. See [its README](minimap-merge/README.md) for install and usage instructions.
+
 [The `tibia-maps` script](https://github.com/tibiamaps/tibia-maps-script) can be used to convert from either format to the other.
 
 The custom format consists of three files for each floor:
