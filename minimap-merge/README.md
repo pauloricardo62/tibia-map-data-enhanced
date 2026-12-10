@@ -48,7 +48,7 @@ If you untick **Copy into Tibia when ready**, the app only prepares the result. 
 
 ### Requirements
 
-- **Python 3.8 or newer.**
+- **Python 3.10 or newer.**
   - Windows: install it from [python.org](https://www.python.org/downloads/) or the Microsoft Store. In the python.org installer, tick **"Add python.exe to PATH"**.
   - macOS: install it from [python.org](https://www.python.org/downloads/) or with `brew install python`.
   - Linux: it is usually already installed (`python3 --version`).
