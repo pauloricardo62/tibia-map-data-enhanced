@@ -8,6 +8,7 @@ import contextlib
 import io
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -202,6 +203,47 @@ class EndToEndTests(unittest.TestCase):
             archive.writestr("../evil.txt", "nope")
         self.assertEqual(self.run_tool(), 1)
         self.assertFalse((self.work / "evil.txt").exists())
+
+    def test_prepare_and_apply_api(self):
+        with quiet():
+            prepared = update_minimap.prepare(self.client, self.work, zip_path=self.zip)
+        self.assertEqual(prepared.stats["total"], 3)
+        self.assertTrue(prepared.backup.is_dir())
+        with mock.patch.object(update_minimap, "is_tibia_running", return_value=None), quiet():
+            self.assertTrue(update_minimap.apply(prepared, ask=lambda question: True))
+        self.assertEqual((self.client / "Minimap_Color_31744_30976_7.png").read_bytes(), b"new tile")
+
+    def test_gui_full_flow(self):
+        try:
+            import tkinter as tk
+            root = tk.Tk()
+        except Exception as error:  # no display (e.g. headless CI) or no tkinter
+            self.skipTest("no GUI available: {}".format(error))
+        import minimap_merge_gui as gui
+
+        root.withdraw()
+        try:
+            app = gui.App(root)
+            app.minimap_dir.set(str(self.client))
+            app.work_dir.set(str(self.work))
+            app.zip_path.set(str(self.zip))
+            app.source.set("zip")
+            messages = []
+            with mock.patch.object(gui.messagebox, "askyesno", return_value=True), \
+                    mock.patch.object(gui.messagebox, "showinfo",
+                                      side_effect=lambda *args: messages.append(args[1])), \
+                    mock.patch.object(gui.messagebox, "showerror",
+                                      side_effect=lambda *args: messages.append("ERROR " + args[1])), \
+                    mock.patch.object(update_minimap, "is_tibia_running", return_value=False):
+                app._start_update()
+                deadline = time.time() + 30
+                while not messages and time.time() < deadline:
+                    root.update()
+                    time.sleep(0.02)
+            self.assertTrue(messages and messages[0].startswith("Done!"), messages)
+            self.assertEqual(len(self.descriptions(self.client / "minimapmarkers.bin")), 3)
+        finally:
+            root.destroy()
 
 
 if __name__ == "__main__":

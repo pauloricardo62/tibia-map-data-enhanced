@@ -8,9 +8,45 @@ Installing the official map package normally means replacing `minimapmarkers.bin
 - you keep every marker you made;
 - if you and the package both have a marker on the same tile (same x, y and floor), **yours is kept**.
 
-It is a small Python script with no extra packages. It works on Windows, macOS and Linux.
+It works on Windows, macOS and Linux, as a simple app (no install needed) or as a Python script.
 
-## Requirements
+![The Tibia Minimap Merge window](assets/screenshot.png)
+
+## Quick start: the app
+
+1. Download the app from the **[latest release](https://github.com/pauloricardo62/tibia-map-data-enhanced/releases/latest)**:
+   - **Windows:** `TibiaMinimapMerge.exe`
+   - **macOS:** `TibiaMinimapMerge-macOS.zip`. Unzip it to get `TibiaMinimapMerge.app`.
+   - **Linux:** `TibiaMinimapMerge-linux`. Make it executable with `chmod +x TibiaMinimapMerge-linux`.
+2. **Close Tibia**, including the launcher.
+3. Open the app and click **Update minimap**.
+4. When it asks, confirm the copy into Tibia. Then open Tibia: you have the new map and your markers.
+
+The first time you open it, your system may warn you because the app is not signed:
+
+- **Windows SmartScreen** ("Windows protected your PC"): click **More info**, then **Run anyway**.
+- **macOS** ("cannot be opened because the developer cannot be verified"): right-click the app, choose **Open**, then **Open** again.
+
+The app is built automatically from the code in this folder by GitHub Actions (see `.github/workflows/minimap-merge-release.yml`).
+
+### App options
+
+Every option in the window matches a command-line option:
+
+| In the app | Command line | What it does |
+|------------|--------------|--------------|
+| Tibia minimap folder | `--minimap-dir` | Detected automatically. Next to it the app shows **Found** or **Folder not found**. |
+| Work folder | `--work-dir` | Where backups, the download and the result are kept. The app uses `TibiaMinimapMerge` in your user folder. |
+| Download the latest map | `--url` | The default. Downloads from tibiamaps.io. |
+| Use a zip file I downloaded | `--zip` | Uses a zip you already have, for example from [tibiamaps.io/downloads](https://tibiamaps.io/downloads). |
+| Copy into Tibia when ready | `--apply` | Copies the result into Tibia after preparing it. It refuses while Tibia is running. |
+| Ask me before copying | opposite of `--yes` | Shows a confirmation before copying. |
+
+If you untick **Copy into Tibia when ready**, the app only prepares the result. You can click **Copy into Tibia** later, after closing the game, without downloading again. **Open Tibia minimap folder** and **Open work folder** open those folders in your file manager.
+
+## Command line (Python)
+
+### Requirements
 
 - **Python 3.8 or newer.**
   - Windows: install it from [python.org](https://www.python.org/downloads/) or the Microsoft Store. In the python.org installer, tick **"Add python.exe to PATH"**.
@@ -18,7 +54,7 @@ It is a small Python script with no extra packages. It works on Windows, macOS a
   - Linux: it is usually already installed (`python3 --version`).
 - The Tibia client must have been opened at least once, so that its minimap folder exists.
 
-## Install
+### Install
 
 Get the files, using either option:
 
@@ -29,23 +65,19 @@ Get the files, using either option:
   cd tibia-map-data-enhanced/minimap-merge
   ```
 
-There is nothing else to install.
+There is nothing else to install. Use `python` on Windows and `python3` on macOS and Linux.
 
-## Usage
-
-### Quick start
+### Usage
 
 1. **Close Tibia.**
-2. Run the updater:
-   - **Windows:** double-click `update-minimap.bat`.
-   - **macOS / Linux:** in a terminal, run `./update-minimap.sh` from the `minimap-merge` folder.
-   - **Any OS:** `python update_minimap.py`, or `python3 update_minimap.py` on macOS and Linux.
-3. Copy the result into the game. Either:
-   - run it again with `--apply` (for example `python update_minimap.py --apply`, or `update-minimap.bat --apply` from a terminal), which does the copy for you after checking that Tibia is closed; or
-   - copy everything inside `minimap-merge/work/final/` into your Tibia minimap folder yourself, replacing the existing files (see [Where Tibia keeps the minimap](#where-tibia-keeps-the-minimap)).
-4. Open Tibia. Your markers and the new map are both there.
+2. Run one of these:
+   - `python update_minimap.py --apply` prepares everything, checks that Tibia is closed, asks, and then copies into the game.
+   - `python update_minimap.py` only prepares the result in `work/final/`, so you can copy it yourself (see [Where Tibia keeps the minimap](#where-tibia-keeps-the-minimap)).
+   - `python minimap_merge_gui.py` opens the same window as the app.
+   - On macOS and Linux, `./update-minimap.sh` is a shortcut for `python3 update_minimap.py` and accepts the same options.
+3. Open Tibia. Your markers and the new map are both there.
 
-### What the script does
+### What it does, step by step
 
 | Step | What happens | Where |
 |------|--------------|-------|
@@ -53,9 +85,9 @@ There is nothing else to install.
 | 2 | Downloads the latest `minimap-with-markers.zip` from tibiamaps.io and extracts it. | `work/downloaded/` |
 | 3 | Copies the new map tiles into the result folder. | `work/final/` |
 | 4 | Merges your `minimapmarkers.bin` with the downloaded one, keeping yours on duplicates. | `work/final/minimapmarkers.bin` |
-| 5 | **Only with `--apply`:** copies `work/final/` into the client. Files are overwritten, never deleted. | your Tibia minimap folder |
+| 5 | **Only with `--apply` (or **Copy into Tibia** in the app):** copies `work/final/` into the client. Files are overwritten, never deleted. | your Tibia minimap folder |
 
-Without `--apply`, the script never writes to the Tibia folder.
+Without `--apply`, nothing is written to the Tibia folder. In the app, the work folder is `TibiaMinimapMerge` in your user folder instead of `minimap-merge/work/`.
 
 Example output:
 
@@ -74,7 +106,7 @@ python update_minimap.py [--minimap-dir DIR] [--work-dir DIR] [--url URL | --zip
 | Option | Meaning |
 |--------|---------|
 | `--minimap-dir DIR` | Your Tibia minimap folder, if it isn't in the default place. |
-| `--work-dir DIR` | Where the backups, the download and the result go. Default: `minimap-merge/work/`. |
+| `--work-dir DIR` | Where the backups, the download and the result go. Default: `minimap-merge/work/`. In the app: `TibiaMinimapMerge` in your user folder. |
 | `--url URL` | Download a different package. Default: `https://tibiamaps.github.io/tibia-map-data/minimap-with-markers.zip`. |
 | `--zip FILE` | Use a minimap zip you already downloaded, for example from [tibiamaps.io/downloads](https://tibiamaps.io/downloads), instead of downloading one. |
 | `--apply` | Copy the result into the client. It refuses if Tibia is running, and asks before copying. |
@@ -92,7 +124,7 @@ On Windows you can paste `%LOCALAPPDATA%\Tibia\packages\Tibia\minimap` into the 
 
 ## Restoring a backup
 
-Close Tibia, then copy the contents of the backup you want (`work/backups/minimap-YYYYMMDD-HHMMSS/`) back into the minimap folder, replacing the files. Backups are never deleted automatically. Remove old ones yourself when you no longer need them.
+Close Tibia, then copy the contents of the backup you want (`backups/minimap-YYYYMMDD-HHMMSS/` inside the work folder; the app's **Open work folder** button takes you there) back into the minimap folder, replacing the files. Backups are never deleted automatically. Remove old ones yourself when you no longer need them.
 
 ## Extra tools
 
@@ -124,16 +156,17 @@ The file format is documented at [tibiamaps.io/guides/minimap-file-format](https
 
 | Problem | Fix |
 |---------|-----|
-| `Tibia minimap folder not found` | Open Tibia once and close it, or pass the folder with `--minimap-dir`. |
-| `Tibia is running` with `--apply` | Close the game, including the launcher, and run again. The result in `work/final/` is already built. |
-| `'python' is not recognized` (Windows) | Reinstall Python with "Add python.exe to PATH" ticked, or run `py update_minimap.py`. |
+| `Tibia minimap folder not found` | Open Tibia once and close it, or choose the folder in the app (or use `--minimap-dir`). |
+| "Windows protected your PC" | The app isn't signed. Click **More info**, then **Run anyway**. |
+| `Tibia is running` | Close the game, including the launcher. In the app, click **Copy into Tibia**. On the command line, run again. |
+| `'python' is not recognized` (Windows) | Use the app, or reinstall Python with "Add python.exe to PATH" ticked, or run `py update_minimap.py`. |
 | `CERTIFICATE_VERIFY_FAILED` (macOS) | Run **Install Certificates.command** from your Python folder in Applications. |
 | `permission denied: ./update-minimap.sh` | Run `chmod +x update-minimap.sh` once, or use `python3 update_minimap.py`. |
 | No internet, or download blocked | Download the zip in your browser from [tibiamaps.io/downloads](https://tibiamaps.io/downloads) and use `--zip path/to/minimap-with-markers.zip`. |
 
 ## Development
 
-The code uses only the Python standard library. Run the tests from this folder with:
+The tool itself uses only the Python standard library (tkinter for the window). Run the tests from this folder with:
 
 ```sh
 python -m unittest discover -s tests -v
@@ -141,11 +174,25 @@ python -m unittest discover -s tests -v
 
 | File | Purpose |
 |------|---------|
-| `update_minimap.py` | End-to-end updater: backup, download, merge, optional apply. |
+| `minimap_merge_gui.py` | The window (tkinter). It is also the entry point of the packaged app. |
+| `update_minimap.py` | Command line and core logic: backup, download, merge, apply. |
 | `merge_markers.py` | Merges two `minimapmarkers.bin` files. |
 | `tibia_markers.py` | Reads and writes `minimapmarkers.bin`, with JSON conversion. |
-| `update-minimap.bat` / `update-minimap.sh` | One-click launchers. |
-| `tests/` | Unit and end-to-end tests that use only synthetic data. |
+| `update-minimap.sh` | macOS and Linux shortcut for the command line. |
+| `build_exe.py`, `requirements-build.txt` | Build the standalone app with PyInstaller. |
+| `assets/` | App icon and screenshot. |
+| `tests/` | Unit, end-to-end and GUI tests that use only synthetic data. |
+
+### Building the app yourself
+
+```sh
+python -m pip install -r requirements-build.txt
+python build_exe.py
+```
+
+The app is written to `dist/`. PyInstaller can't cross-compile, so build on the OS you want the app for.
+
+To publish a release, push a tag such as `minimap-merge-v1.0.0`. The **Minimap merge release** workflow then builds Windows, macOS and Linux versions and attaches them to a GitHub release.
 
 ## Credits and license
 

@@ -7,6 +7,8 @@ Steps:
   4. Build work/final/ = new map tiles + merged minimapmarkers.bin
   5. Only with --apply: copy work/final/ into the client (Tibia must be closed)
 
+There is also a window version: python minimap_merge_gui.py (or the packaged app).
+
 Usage:
   python update_minimap.py              # prepare work/final/, copy it yourself
   python update_minimap.py --apply      # also copy it into the client
@@ -31,7 +33,17 @@ from merge_markers import merge_markers
 DEFAULT_URL = "https://tibiamaps.github.io/tibia-map-data/minimap-with-markers.zip"
 MARKERS_FILE = "minimapmarkers.bin"
 HERE = Path(__file__).resolve().parent
-DEFAULT_WORK_DIR = HERE / "work"
+FROZEN = getattr(sys, "frozen", False)  # True inside the PyInstaller app
+
+
+def default_work_dir():
+    """Script: minimap-merge/work. Packaged app: a folder in the user's home."""
+    if FROZEN:
+        return Path.home() / "TibiaMinimapMerge"
+    return HERE / "work"
+
+
+DEFAULT_WORK_DIR = default_work_dir()
 
 
 class UpdateError(Exception):
@@ -115,7 +127,10 @@ def is_tibia_running():
                 "Get-Process | Where-Object { $_.Path -like '*\\Tibia\\*' } "
                 "| Select-Object -ExpandProperty Name",
             ]
-            result = subprocess.run(command, capture_output=True, text=True, timeout=30)
+            # no console window flashing when called from the packaged app
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            result = subprocess.run(command, capture_output=True, text=True, timeout=30,
+                                    creationflags=flags)
             if result.returncode != 0:
                 return None
             return bool(result.stdout.strip())
@@ -149,6 +164,106 @@ def copy_into(source_dir, target_dir):
             shutil.copy2(item, destination)
 
 
+class Prepared:
+    """What prepare() produced: where things are, for the apply step."""
+
+    def __init__(self, client, backup, final, stats=None):
+        self.client = client
+        self.backup = backup
+        self.final = final
+        self.stats = stats
+
+
+def resolve_client_dir(minimap_dir=None):
+    client = Path(minimap_dir or default_client_minimap_dir()).expanduser()
+    if not client.is_dir():
+        raise UpdateError(
+            "Tibia minimap folder not found: {}\n"
+            "Open Tibia at least once, or choose the right folder "
+            "(--minimap-dir in the command line).".format(client))
+    return client
+
+
+def prepare(minimap_dir=None, work_dir=None, url=DEFAULT_URL, zip_path=None):
+    """Steps 1-4: backup, download (or local zip), build final folder, merge markers."""
+    client = resolve_client_dir(minimap_dir)
+
+    work = Path(work_dir or default_work_dir()).expanduser().resolve()
+    if is_inside(work, client) or is_inside(client, work):
+        raise UpdateError("the work folder must not be inside the minimap folder (or vice versa)")
+    backups, downloaded, final = work / "backups", work / "downloaded", work / "final"
+
+    # 1. backup
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = backups / "minimap-{}".format(stamp)
+    step("1/4 Backing up {}".format(client))
+    shutil.copytree(client, backup)
+    print("{} files copied to {}".format(count_files(backup), backup))
+
+    # 2. download + extract
+    work.mkdir(parents=True, exist_ok=True)
+    if zip_path:
+        zip_path = Path(zip_path).expanduser()
+        step("2/4 Using local package {}".format(zip_path))
+        if not zip_path.is_file():
+            raise UpdateError("zip not found: {}".format(zip_path))
+        extract_zip(zip_path, downloaded)
+    else:
+        step("2/4 Downloading the latest map from {}".format(url))
+        download_path = work / "minimap-download.zip"
+        try:
+            download(url, download_path)
+            print("Downloaded {} KB".format(download_path.stat().st_size // 1024))
+            extract_zip(download_path, downloaded)
+        finally:
+            if download_path.exists():
+                download_path.unlink()
+    print("{} files extracted to {}".format(count_files(downloaded), downloaded))
+
+    # 3. build final folder with the new tiles
+    step("3/4 Building {}".format(final))
+    if final.exists():
+        shutil.rmtree(final)
+    shutil.copytree(downloaded, final)
+
+    # 4. merge markers (yours win)
+    step("4/4 Merging markers (yours take priority)")
+    stats = None
+    mine_bin, new_bin = backup / MARKERS_FILE, downloaded / MARKERS_FILE
+    if not new_bin.is_file():
+        print("The package has no {}; keeping your markers as they are.".format(MARKERS_FILE))
+        if mine_bin.is_file():
+            shutil.copy2(mine_bin, final / MARKERS_FILE)
+    else:
+        if not mine_bin.is_file():
+            print("You have no {} yet; using only the downloaded markers.".format(MARKERS_FILE))
+        stats = merge_markers(mine_bin, new_bin, final / MARKERS_FILE)
+
+    return Prepared(client, backup, final, stats)
+
+
+def check_can_apply(final):
+    """Raise UpdateError if Tibia is running; return False if that could not be checked."""
+    running = is_tibia_running()
+    if running:
+        raise UpdateError("Tibia is running. Close it (including the launcher) and try again. "
+                          "The result is ready in {}.".format(final))
+    return running is not None
+
+
+def apply(prepared, ask=confirm):
+    """Step 5: copy the final folder into the client. `ask(question)` returns True to go on."""
+    step("Applying to the client")
+    if not check_can_apply(prepared.final):
+        print("Could not check whether Tibia is running - make sure it is closed.")
+    if not ask("Copy {} into {}?".format(prepared.final, prepared.client)):
+        print("Nothing copied. The result is ready in {}".format(prepared.final))
+        return False
+    copy_into(prepared.final, prepared.client)
+    print("Minimap updated! If anything looks wrong, restore it from {}".format(prepared.backup))
+    return True
+
+
 def parse_args(argv):
     parser = argparse.ArgumentParser(
         description="Update your Tibia minimap from tibiamaps.io while keeping your own markers.")
@@ -170,86 +285,17 @@ def parse_args(argv):
 
 
 def run(args):
-    client = (args.minimap_dir or default_client_minimap_dir()).expanduser()
-    if not client.is_dir():
-        raise UpdateError(
-            "Tibia minimap folder not found: {}\n"
-            "Open Tibia at least once, or pass the right folder with --minimap-dir.".format(client))
-
-    work = args.work_dir.expanduser().resolve()
-    if is_inside(work, client) or is_inside(client, work):
-        raise UpdateError("--work-dir must not be inside the minimap folder (or vice versa)")
-    backups, downloaded, final = work / "backups", work / "downloaded", work / "final"
-
-    # 1. backup
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    backup = backups / "minimap-{}".format(stamp)
-    step("1/4 Backing up {}".format(client))
-    shutil.copytree(client, backup)
-    print("{} files copied to {}".format(count_files(backup), backup))
-
-    # 2. download + extract
-    work.mkdir(parents=True, exist_ok=True)
-    if args.zip:
-        step("2/4 Using local package {}".format(args.zip))
-        if not args.zip.is_file():
-            raise UpdateError("zip not found: {}".format(args.zip))
-        extract_zip(args.zip, downloaded)
-    else:
-        step("2/4 Downloading the latest map from {}".format(args.url))
-        zip_path = work / "minimap-download.zip"
-        try:
-            download(args.url, zip_path)
-            print("Downloaded {} KB".format(zip_path.stat().st_size // 1024))
-            extract_zip(zip_path, downloaded)
-        finally:
-            if zip_path.exists():
-                zip_path.unlink()
-    print("{} files extracted to {}".format(count_files(downloaded), downloaded))
-
-    # 3. build final folder with the new tiles
-    step("3/4 Building {}".format(final))
-    if final.exists():
-        shutil.rmtree(final)
-    shutil.copytree(downloaded, final)
-
-    # 4. merge markers (yours win)
-    step("4/4 Merging markers (yours take priority)")
-    mine_bin, new_bin = backup / MARKERS_FILE, downloaded / MARKERS_FILE
-    if not new_bin.is_file():
-        print("The package has no {}; keeping your markers as they are.".format(MARKERS_FILE))
-        if mine_bin.is_file():
-            shutil.copy2(mine_bin, final / MARKERS_FILE)
-    else:
-        if not mine_bin.is_file():
-            print("You have no {} yet; using only the downloaded markers.".format(MARKERS_FILE))
-        merge_markers(mine_bin, new_bin, final / MARKERS_FILE)
-
+    prepared = prepare(args.minimap_dir, args.work_dir, args.url, args.zip)
     if args.apply:
-        apply(final, client, backup, assume_yes=args.yes)
+        apply(prepared, ask=(lambda question: True) if args.yes else confirm)
     else:
         step("Done!")
         print("Last step (with Tibia CLOSED): copy everything inside")
-        print("  {}".format(final))
+        print("  {}".format(prepared.final))
         print("into")
-        print("  {}".format(client))
+        print("  {}".format(prepared.client))
         print("replacing the existing files. Or run again with --apply to do it for you.")
-        print("Your backup is in {}".format(backup))
-
-
-def apply(final, client, backup, assume_yes=False):
-    step("Applying to the client")
-    running = is_tibia_running()
-    if running:
-        raise UpdateError("Tibia is running. Close it and run again "
-                          "(the result is ready in {}).".format(final))
-    if running is None:
-        print("Could not check whether Tibia is running - make sure it is closed.")
-    if not assume_yes and not confirm("Copy {} into {}?".format(final, client)):
-        print("Nothing copied. The result is ready in {}".format(final))
-        return
-    copy_into(final, client)
-    print("Minimap updated! If anything looks wrong, restore it from {}".format(backup))
+        print("Your backup is in {}".format(prepared.backup))
 
 
 def main(argv=None):

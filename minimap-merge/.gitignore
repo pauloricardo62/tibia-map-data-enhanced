@@ -15,3 +15,8 @@ venv/
 .env
 .idea/
 .vscode/
+
+# PyInstaller output (python build_exe.py)
+build/
+dist/
+*.spec

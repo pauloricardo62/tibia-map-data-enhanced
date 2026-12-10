@@ -1,0 +1,82 @@
+name: Minimap merge release
+
+# Push a tag like `minimap-merge-v1.0.0` to build the apps and publish a GitHub release.
+# Run it by hand (Actions tab) to only build them (downloadable from the run's artifacts).
+on:
+  push:
+    tags:
+      - 'minimap-merge-v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: TibiaMinimapMerge.exe
+          - os: macos-latest
+            asset: TibiaMinimapMerge-macOS.zip
+          - os: ubuntu-latest
+            asset: TibiaMinimapMerge-linux
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: minimap-merge
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+
+      - name: Install build tools
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Run tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build app
+        run: python build_exe.py
+
+      - name: Package
+        run: |
+          mkdir -p ../release
+          case "${{ runner.os }}" in
+            Windows) cp dist/TibiaMinimapMerge.exe "../release/${{ matrix.asset }}" ;;
+            macOS) ditto -c -k --keepParent dist/TibiaMinimapMerge.app "../release/${{ matrix.asset }}" ;;
+            Linux) cp dist/TibiaMinimapMerge "../release/${{ matrix.asset }}" && chmod +x "../release/${{ matrix.asset }}" ;;
+          esac
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/${{ matrix.asset }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download builds
+        uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Tibia Minimap Merge ${GITHUB_REF_NAME#minimap-merge-}" \
+            --notes "Download **TibiaMinimapMerge.exe** (Windows), **TibiaMinimapMerge-macOS.zip** or **TibiaMinimapMerge-linux**, then open it. See [minimap-merge/README.md](https://github.com/$GITHUB_REPOSITORY/blob/main/minimap-merge/README.md) for instructions."
